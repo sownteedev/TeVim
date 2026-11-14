@@ -1,5 +1,42 @@
 local M = {}
 
+function M.module_from_path(path)
+	path = vim.fs.normalize(path)
+	if not path:match("%.lua$") then
+		return nil
+	end
+	local lua_root = vim.fs.normalize(vim.fn.stdpath("config") .. "/lua")
+	local function relative(root, target)
+		if target:sub(1, #root + 1) == root .. "/" then
+			return target:sub(#root + 2)
+		end
+	end
+	local function module_name(filename)
+		return (filename:gsub("%.lua$", ""):gsub("/init$", ""):gsub("/", "."))
+	end
+	local filename = relative(lua_root, path)
+	if filename then
+		return module_name(filename)
+	end
+	local resolved = vim.uv.fs_realpath(path) or path
+	filename = relative(vim.uv.fs_realpath(lua_root) or lua_root, resolved)
+	if filename then
+		return module_name(filename)
+	end
+	for name in vim.fs.dir(lua_root) do
+		local target = vim.uv.fs_realpath(lua_root .. "/" .. name)
+		if target then
+			if resolved == target and name:match("%.lua$") then
+				return module_name(name)
+			end
+			filename = relative(target, resolved)
+			if filename then
+				return module_name(name .. "/" .. filename)
+			end
+		end
+	end
+end
+
 function M.is_available(plugin)
 	local lazy_config_avail, lazy_config = pcall(require, "lazy.core.config")
 	return lazy_config_avail and lazy_config.spec.plugins[plugin] ~= nil

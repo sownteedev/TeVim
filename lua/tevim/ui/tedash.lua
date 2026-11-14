@@ -24,6 +24,17 @@ local fn = vim.fn
 
 local loadTeDash = vim.g.loadTeDash
 
+local dashboard_options = {
+	number = false,
+	list = false,
+	relativenumber = false,
+	wrap = false,
+	cursorline = false,
+	foldcolumn = "0",
+	statuscolumn = "",
+	colorcolumn = "",
+}
+
 local headerAscii = logo
 local emmptyLine = string.rep(" ", vim.fn.strwidth(headerAscii[1]))
 
@@ -64,7 +75,14 @@ M.setup = function(target_win)
 
 		local win_width = api.nvim_win_get_width(win)
 
+		local previous_options = vim.w[win].tevim_dashboard_options or {}
+		for name in pairs(dashboard_options) do
+			if previous_options[name] == nil then
+				previous_options[name] = api.nvim_get_option_value(name, { win = win, scope = "local" })
+			end
+		end
 		api.nvim_win_set_buf(win, buf)
+		vim.w[win].tevim_dashboard_options = previous_options
 
 		vim.bo[buf].filetype = "tedash"
 		vim.g.tedash_displayed = true
@@ -178,14 +196,9 @@ M.setup = function(target_win)
 
 		vim.bo[buf].buflisted = false
 		vim.bo[buf].modifiable = false
-		vim.wo[win].number = false
-		vim.wo[win].list = false
-		vim.wo[win].relativenumber = false
-		vim.wo[win].wrap = false
-		vim.wo[win].cursorline = false
-		vim.wo[win].foldcolumn = "0"
-		vim.wo[win].statuscolumn = ""
-		vim.wo[win].colorcolumn = ""
+		for name, value in pairs(dashboard_options) do
+			api.nvim_set_option_value(name, value, { win = win, scope = "local" })
+		end
 		vim.o.showtabline = 0
 	elseif vim.g.loadTeBufLine then
 		vim.o.showtabline = 2
@@ -213,6 +226,23 @@ if loadTeDash then
 	end, {})
 
 	local group = api.nvim_create_augroup("tevim_dashboard", { clear = true })
+	api.nvim_create_autocmd("BufWinLeave", {
+		group = group,
+		callback = function(args)
+			if vim.bo[args.buf].filetype ~= "tedash" then
+				return
+			end
+			for _, win in ipairs(api.nvim_list_wins()) do
+				if api.nvim_win_get_buf(win) == args.buf then
+					for name, value in pairs(vim.w[win].tevim_dashboard_options or {}) do
+						api.nvim_set_option_value(name, value, { win = win, scope = "local" })
+					end
+					vim.w[win].tevim_dashboard_options = nil
+				end
+			end
+		end,
+		desc = "Restore editor window options when leaving the dashboard",
+	})
 	api.nvim_create_autocmd("VimResized", {
 		group = group,
 		callback = function()

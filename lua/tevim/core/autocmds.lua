@@ -253,24 +253,22 @@ autocmd("User", {
 
 local reload_pending = false
 autocmd("BufWritePost", {
-	pattern = {
-		vim.fn.stdpath("config") .. "/lua/*.lua",
-		vim.fn.stdpath("config") .. "/lua/**/*.lua",
-	},
+	pattern = "*.lua",
 	group = augroup("TeVimReload", { clear = true }),
 	callback = function(opts)
+		local module = require("tevim.core.utils").module_from_path(vim.api.nvim_buf_get_name(opts.buf))
+		if not module then
+			return
+		end
 		if reload_pending then
 			return
 		end
 		reload_pending = true
-		local path = vim.fs.normalize(vim.api.nvim_buf_get_name(opts.buf))
 
 		vim.defer_fn(function()
 			reload_pending = false
-			local lua_root = vim.fs.normalize(vim.fn.stdpath("config") .. "/lua") .. "/"
-			local module = path:sub(#lua_root + 1):gsub("%.lua$", ""):gsub("/", ".")
 
-			if module == "tevim.plugins.init" or module == "custom.plugins" then
+			if module == "tevim.plugins" or module == "custom.plugins" then
 				vim.notify("Plugin specs changed; run :Lazy reload or restart Neovim", vim.log.levels.INFO)
 				return
 			end
